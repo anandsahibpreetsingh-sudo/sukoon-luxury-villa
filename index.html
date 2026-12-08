@@ -422,4 +422,52 @@ els.forEach(e=>{e.classList.add('rv');if(e.matches('.split>img,.hostph'))e.class
 const io=new IntersectionObserver(es=>es.forEach(en=>{if(en.isIntersecting){en.target.classList.add('in');io.unobserve(en.target);}}),{rootMargin:'0px 0px -8% 0px',threshold:.08});
 els.forEach(e=>io.observe(e));
 })();</script>
+<style>
+.snd{position:fixed;left:max(16px,env(safe-area-inset-left,0px));bottom:max(16px,env(safe-area-inset-bottom,0px));z-index:40;display:flex;align-items:center;gap:.6rem;padding:.55rem .95rem .55rem .7rem;border:1px solid rgba(201,162,77,.55);border-radius:999px;background:rgba(6,6,6,.7);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);color:#f0d494;font:600 .72rem/1 'Hanken Grotesk',system-ui,sans-serif;letter-spacing:.16em;text-transform:uppercase;cursor:pointer;transition:background .3s,border-color .3s,transform .3s}
+.snd:hover{background:rgba(201,162,77,.16);border-color:#c9a24d;transform:translateY(-2px)}
+.snd:focus-visible{outline:2px solid #c9a24d;outline-offset:3px}
+.snd .eq{display:flex;align-items:flex-end;gap:2px;height:14px;width:16px}
+.snd .eq i{display:block;width:2px;height:3px;background:#f0d494;border-radius:1px;transition:height .3s}
+.snd.on .eq i{animation:eqb 1.4s ease-in-out infinite}
+.snd.on .eq i:nth-child(2){animation-delay:.35s}.snd.on .eq i:nth-child(3){animation-delay:.7s}.snd.on .eq i:nth-child(4){animation-delay:.2s}
+@keyframes eqb{0%,100%{height:3px}50%{height:14px}}
+@media (prefers-reduced-motion:reduce){.snd.on .eq i{animation:none;height:9px}}
+</style>
+<button class="snd" id="snd" type="button" aria-pressed="false" aria-label="Turn background music on"><span class="eq" aria-hidden="true"><i></i><i></i><i></i><i></i></span><span class="lbl">Sound on</span></button>
+<script>
+(()=>{
+const btn=document.getElementById('snd');if(!btn)return;
+const AC=window.AudioContext||window.webkitAudioContext;if(!AC){btn.remove();return;}
+let pref=null;try{pref=localStorage.getItem('sukoon-sound');}catch(e){}
+let ctx,master,verb,dry,timer,playing=false,nextT=0,ci=0;
+const VOL=.22,BAR=8;
+const f=m=>440*Math.pow(2,(m-69)/12);
+// D major: Dmaj9 – Bm9 – Gmaj9 – A6sus
+const CH=[{b:38,p:[50,54,57,61,64],m:[74,76,78,81,85]},{b:35,p:[50,54,57,59,61],m:[71,73,74,78,81]},{b:31,p:[50,54,55,59,62],m:[69,71,74,78,79]},{b:33,p:[50,52,57,59,62],m:[69,71,74,76,81]}];
+function impulse(){const len=ctx.sampleRate*4.5,b=ctx.createBuffer(2,len,ctx.sampleRate);for(let c=0;c<2;c++){const d=b.getChannelData(c);for(let i=0;i<len;i++)d[i]=(Math.random()*2-1)*Math.pow(1-i/len,3.2);}return b;}
+function build(){ctx=new AC();master=ctx.createGain();master.gain.value=0;master.connect(ctx.destination);
+verb=ctx.createConvolver();verb.buffer=impulse();const vg=ctx.createGain();vg.gain.value=.55;verb.connect(vg);vg.connect(master);
+dry=ctx.createGain();dry.gain.value=.6;dry.connect(master);}
+function pad(m,t,dur,g){const lp=ctx.createBiquadFilter();lp.type='lowpass';lp.frequency.value=820;lp.Q.value=.4;const env=ctx.createGain();env.gain.setValueAtTime(0,t);env.gain.linearRampToValueAtTime(g,t+3);env.gain.setValueAtTime(g,t+dur-1);env.gain.linearRampToValueAtTime(0,t+dur+3.5);lp.connect(env);env.connect(verb);env.connect(dry);
+[[-5,'sine'],[5,'triangle']].forEach(([dt,ty])=>{const o=ctx.createOscillator();o.type=ty;o.frequency.value=f(m);o.detune.value=dt;const og=ctx.createGain();og.gain.value=ty==='sine'?1:.35;o.connect(og);og.connect(lp);o.start(t);o.stop(t+dur+4);});}
+function key(m,t,v){const env=ctx.createGain();env.gain.setValueAtTime(0,t);env.gain.linearRampToValueAtTime(v,t+.012);env.gain.exponentialRampToValueAtTime(v*.35,t+.5);env.gain.exponentialRampToValueAtTime(.0001,t+4.2);const lp=ctx.createBiquadFilter();lp.type='lowpass';lp.frequency.setValueAtTime(3200,t);lp.frequency.exponentialRampToValueAtTime(900,t+2);env.connect(lp);lp.connect(verb);lp.connect(dry);
+[[1,1],[2,.28],[3,.09],[4.02,.04]].forEach(([h,a])=>{const o=ctx.createOscillator();o.type='sine';o.frequency.value=f(m)*h;const g=ctx.createGain();g.gain.value=a;o.connect(g);g.connect(env);o.start(t);o.stop(t+4.4);});}
+function bar(t){const c=CH[ci%CH.length];ci++;
+c.p.forEach(m=>pad(m,t,BAR,.028));pad(c.b,t,BAR,.06);
+let k=t+.4+Math.random()*.8;const end=t+BAR-.6;let last=-1;
+while(k<end){let n;do{n=c.m[Math.floor(Math.random()*c.m.length)];}while(n===last);last=n;key(n,k,.05+Math.random()*.035);if(Math.random()<.22)key(n-12,k+.02,.035);k+=[.9,1.2,1.5,2.1,2.8][Math.floor(Math.random()*5)];}}
+function loop(){while(nextT<ctx.currentTime+BAR*1.5){bar(nextT);nextT+=BAR;}}
+function ui(){btn.classList.toggle('on',playing);btn.setAttribute('aria-pressed',playing);btn.querySelector('.lbl').textContent=playing?'Sound off':'Sound on';btn.setAttribute('aria-label',playing?'Turn background music off':'Turn background music on');}
+function start(){if(playing)return;if(!ctx)build();ctx.resume();if(nextT<ctx.currentTime)nextT=ctx.currentTime+.1;loop();timer=setInterval(loop,2000);const t=ctx.currentTime;master.gain.cancelScheduledValues(t);master.gain.setValueAtTime(master.gain.value,t);master.gain.linearRampToValueAtTime(VOL,t+4);playing=true;ui();}
+function stop(){if(!playing)return;playing=false;ui();const t=ctx.currentTime;master.gain.cancelScheduledValues(t);master.gain.setValueAtTime(master.gain.value,t);master.gain.linearRampToValueAtTime(0,t+1.2);clearInterval(timer);setTimeout(()=>{if(!playing){ctx.suspend();nextT=0;}},1400);}
+function save(v){try{localStorage.setItem('sukoon-sound',v);}catch(e){}}
+btn.addEventListener('click',e=>{e.stopPropagation();if(playing){stop();save('off');}else{start();save('on');}});
+// Browsers only allow sound after the visitor interacts, so it starts on the first tap, click or key press.
+const first=e=>{if(e.target.closest&&e.target.closest('#snd'))return;off();if(pref!=='off')start();};
+const evs=['pointerdown','keydown','touchend'];
+const off=()=>evs.forEach(n=>document.removeEventListener(n,first,true));
+evs.forEach(n=>document.addEventListener(n,first,true));
+document.addEventListener('visibilitychange',()=>{if(!ctx)return;if(document.hidden){if(playing)ctx.suspend();}else if(playing)ctx.resume();});
+})();
+</script>
 </body></html>
