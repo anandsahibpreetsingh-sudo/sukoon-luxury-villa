@@ -461,12 +461,12 @@ function ui(){btn.classList.toggle('on',playing);btn.setAttribute('aria-pressed'
 function start(){if(playing)return;if(!ctx)build();ctx.resume();if(nextT<ctx.currentTime)nextT=ctx.currentTime+.1;loop();timer=setInterval(loop,2000);const t=ctx.currentTime;master.gain.cancelScheduledValues(t);master.gain.setValueAtTime(master.gain.value,t);master.gain.linearRampToValueAtTime(VOL,t+4);playing=true;ui();}
 function stop(){if(!playing)return;playing=false;ui();const t=ctx.currentTime;master.gain.cancelScheduledValues(t);master.gain.setValueAtTime(master.gain.value,t);master.gain.linearRampToValueAtTime(0,t+1.2);clearInterval(timer);setTimeout(()=>{if(!playing){ctx.suspend();nextT=0;}},1400);}
 function save(v){try{localStorage.setItem('sukoon-sound',v);}catch(e){}}
-btn.addEventListener('click',e=>{e.stopPropagation();if(playing){stop();save('off');}else{start();save('on');}});
-// Browsers only allow sound after the visitor interacts, so it starts on the first tap, click or key press.
-const first=e=>{if(e.target.closest&&e.target.closest('#snd'))return;off();if(pref!=='off')start();};
-const evs=['pointerdown','keydown','touchend'];
-const off=()=>evs.forEach(n=>document.removeEventListener(n,first,true));
-evs.forEach(n=>document.addEventListener(n,first,true));
+btn.addEventListener('click',e=>{e.stopPropagation();if(playing&&ctx.state!=='running'){ctx.resume();return;}if(playing){stop();save('off');}else{start();save('on');}});
+// On by default: try to play as soon as the page opens. Browsers that hold sound back until the visitor interacts are unlocked by the first click, tap or key press anywhere.
+const evs=['pointerdown','mousedown','keydown','touchstart','touchend','click'];
+const unlock=e=>{if(!ctx||ctx.state==='running'){off();return;}if(playing)ctx.resume().then(()=>{if(ctx.state==='running')off();});};
+const off=()=>evs.forEach(n=>document.removeEventListener(n,unlock,true));
+if(pref!=='off'){start();evs.forEach(n=>document.addEventListener(n,unlock,true));}
 document.addEventListener('visibilitychange',()=>{if(!ctx)return;if(document.hidden){if(playing)ctx.suspend();}else if(playing)ctx.resume();});
 })();
 </script>
